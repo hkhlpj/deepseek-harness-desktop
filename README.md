@@ -6,6 +6,12 @@
 
 > 本项目只是**打包工程**，不修改上游任何代码。宿主使用 Harness 官方发布在 npm 上的已编译产物。
 
+> **现成成品（推荐普通用户）**：到 [Releases](../../releases/latest) 下载
+> `DeepSeek-Harness-Portable-<version>-win-unpacked.tar.gz`（约 391 MiB，解压即用、免安装、
+> 可放 U 盘），解压后双击 `DeepSeek Harness.exe` 即可。使用说明见
+> [docs/PORTABLE.md](docs/PORTABLE.md) 与 [docs/STANDALONE.md](docs/STANDALONE.md)。
+
+
 ---
 
 ## 一、成品
