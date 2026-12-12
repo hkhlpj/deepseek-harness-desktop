@@ -216,3 +216,32 @@ SMOKE OK title="DeepSeek Harness"
   | Electron / Chromium 及随包原生库 | `dist/win-unpacked/`、`app/node_modules/` | `dist/win-unpacked/LICENSES.chromium.html` |
   | 其余 npm 生产依赖 | `runtime/node_modules/` | 各包内 `LICENSE` |
 
+## 十、便携模式（0.2.2-rc.5 起）
+
+`dist\win-unpacked\` 现在是一份**完全自包含**的绿色目录：整个文件夹拷到 U 盘，插到任意
+Windows x64 电脑上双击 `DeepSeek Harness.exe` 就能用，会话、设置、凭据缓存、日志、临时文件
+全部写在该目录内，不碰那台电脑的用户目录。
+
+- 配置文件：`win-unpacked\portable.json`（`apiKey` / `workspace` / `home` / `userData` / `temp` / `agentsHome`）
+- 数据目录：`win-unpacked\data\{dsh,electron,temp,agents}`，首次启动自动创建
+- 默认工作区：`win-unpacked\workspace\`
+- 删掉 `portable.json`（或 `"enabled": false`）即回到旧行为：`~\.dsh` + `%APPDATA%\DeepSeek Harness`
+
+当前内置版本（外壳版本与 dsh 核心对齐）：
+
+| 组件 | 版本 |
+| --- | --- |
+| 本项目（外壳代码） | 0.2.2-rc.5 |
+| DeepSeek Harness（内层） | 0.2.2-rc.5 |
+| Node.js 运行时 | v24.22.3 |
+| Electron | 44.4.1 |
+
+配套文档：
+
+- [docs/PORTABLE.md](docs/PORTABLE.md) — 便携模式：目录布局、`portable.json` 字段、运行时升级步骤、瘦身、已知限制
+- [docs/STANDALONE.md](docs/STANDALONE.md) — 独立启动：启动方式、命令行参数、日志、常见问题、无人值守
+- [docs/NOTES.md](docs/NOTES.md) — 附加信息：版本矩阵、本版变更、体积构成、构建环境、安全说明、验证记录
+
+瘦身可重复执行：`node tools/prune-runtime.mjs --dry-run`。
+
+

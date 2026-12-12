@@ -1,8 +1,8 @@
 {
   "name": "dsh-desktop-standalone",
   "productName": "DeepSeek Harness",
-  "version": "0.1.6",
-  "description": "Standalone desktop build of DeepSeek Harness (Electron shell around the bundled dsh web host).",
+  "version": "0.2.2-rc.5",
+  "description": "Standalone portable desktop build of DeepSeek Harness (Electron shell around the bundled dsh web host).",
   "main": "main.js",
   "license": "MIT",
   "private": true,
@@ -43,6 +43,12 @@
       {
         "from": "../runtime/node_modules",
         "to": "runtime/node_modules"
+      }
+    ],
+    "extraFiles": [
+      {
+        "from": "../portable",
+        "to": "."
       }
     ],
     "asar": true,

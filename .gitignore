@@ -1,70 +1,43 @@
 # ---------------------------------------------------------------------------
-# DeepSeek Harness standalone desktop build - repository ignore rules
+# DSH 桌面便携版 — 仓库忽略规则
 #
-# Policy: keep the whole working tree in version control (dist/, runtime/,
-# src/ included) and only push aside the artifacts GitHub cannot accept.
+# 仓库只跟踪需要随源码发布的文件：
+#   app/ 外壳源码、tools/、docs/、portable/、runtime/（自带 Node 与 dsh 依赖树）、src/（上游快照）
+# 不跟踪：dist/ 构建产物、app/node_modules/、超出 100 MB 单文件上限的二进制、本地便携数据。
 # ---------------------------------------------------------------------------
 
-# --- GitHub hard limit: no file above 100 MB survives a push ----------------
-# These four are also byte-for-byte duplicates of content that IS tracked,
-# or are reproducible from it, so nothing unique is lost:
-#
-#   app/node_modules/electron/dist/electron.exe   235 MB  -> npm install
-#   dist/win-unpacked/DeepSeek Harness.exe        235 MB  -> == that Electron runtime
-#   dist/DeepSeek-Harness-Setup-0.1.6.exe         142 MB  -> GitHub Releases
-#   dist/DeepSeek-Harness-Portable-0.1.6-x64.exe  142 MB  -> GitHub Releases
-#   dist/DeepSeek-Harness-win-unpacked-0.1.6.zip  252 MB  -> GitHub Releases
-#
-# All four ship as release assets instead (see README, "下载成品").
-dist/*.exe
-dist/win-unpacked/*.exe
-app/node_modules/electron/dist/electron.exe
-app/node_modules/electron/dist/*.exe
+# --- 构建产物：由 `npm run dist:dir` 重新生成 --------------------------------
+dist/
+app/dist/
 
-# NSIS delta-update sidecar for the installer; meaningless without the .exe.
-dist/*.exe.blockmap
-
-# Release packaging: the zip of the packaged tree is >100 MB and is published
-# as a release asset, never as a repository object.
-dist/*.zip
-dist/*.7z
-
-# --- Installed build dependencies (restored by `npm install`) ---------------
-# Anchored to the project root on purpose: runtime/node_modules IS the shipped
-# dsh dependency tree and must stay in the repository.
+# --- 构建依赖：由 `npm install` 重新生成 -------------------------------------
 /app/node_modules/
 
-# --- Build scratch space ----------------------------------------------------
-app/dist/
-dist/*.7z
-dist/*-unpacked.tmp/
+# --- GitHub 100 MB 单文件硬限制 ---------------------------------------------
+# 办公转换引擎（177 MB）：win32-x64 原生包，超出单文件上限；
+# 缺了它办公转换不可用，Release 里的完整成品包含它。
+runtime/node_modules/@deepseek-ai/libreoffice-kit-win32-x64/bin/dsoffice.exe
+# win-unpacked 主程序是 electron.exe 的副本（246 MB），只在 dist/ 里，已被整体排除。
+app/node_modules/electron/dist/electron.exe
 
-# --- Local shell state and consumer runtime data ----------------------------
-# Credentials never belong in a repository. The desktop shell reads them from
-# %USERPROFILE%\.dsh\.credentials.yaml at runtime, or from DEEPSEEK_API_KEY.
-.credentials.yaml
-**/.credentials.yaml
-.dsh/
+# --- 便携运行时产生的本地数据（绝不入库） -----------------------------------
+portable/data/
 settings.json
 prompt-patch.yml
-shell.log
 *.log
 
-# --- Locally unpacked toolchain (portable MinGit used to publish this repo) --
-# Downloaded from the npmmirror git-for-windows binary mirror; not part of the
-# project and not distributable from here.
-tools/git/
+# --- 凭据 -------------------------------------------------------------------
+.credentials.yaml
+**/.credentials.yaml
+.env
 
-# --- Smoke-test / screenshot scratch output ---------------------------------
-smoke.png
-*-shot.png
+# --- 本地打包/解包临时产物 --------------------------------------------------
+*.tar.gz
+smoke*.png
 
-# --- Editor and OS noise ----------------------------------------------------
+# --- 编辑器与系统噪音 -------------------------------------------------------
 .vscode/
 .idea/
 Thumbs.db
 Desktop.ini
 *.swp
-
-# --- Temporary local safety copy of .git during history surgery --------------
-.git-backup/

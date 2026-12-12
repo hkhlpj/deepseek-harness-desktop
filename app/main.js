@@ -32,6 +32,84 @@ const PACKAGED = app.isPackaged
 const APP_DIR = __dirname
 const SMOKE = process.argv.includes('--smoke')
 
+// ---------------------------------------------------------------------------
+// Portable layout
+// ---------------------------------------------------------------------------
+
+/**
+ * A packaged copy may ship a `portable.json` next to the executable. When it is
+ * present every writable location moves inside that folder, so the whole
+ * directory can live on a USB stick and run on any machine without touching
+ * the host's user profile:
+ *
+ *   <app>/portable.json       configuration (this file)
+ *   <app>/workspace/          default working directory for new conversations
+ *   <app>/data/dsh/           DSH_HOME: sessions, settings, credentials, storage
+ *   <app>/data/electron/      Electron userData: shell settings, caches, logs
+ *   <app>/data/temp/          TMP/TEMP for the host process
+ *   <app>/data/agents/        DSH_AGENTS_HOME
+ *
+ * Without the file the shell keeps its historical behaviour (~/.dsh and
+ * %APPDATA%\DeepSeek Harness), so existing installations are unaffected.
+ */
+
+const APP_ROOT = PACKAGED ? path.dirname(process.execPath) : path.join(APP_DIR, '..')
+const PORTABLE_FILE = path.join(APP_ROOT, 'portable.json')
+
+function readPortableConfig () {
+  try {
+    // A byte-order mark survives editors like Notepad; JSON.parse rejects it.
+    const raw = fs.readFileSync(PORTABLE_FILE, 'utf8').replace(/^\uFEFF/, '')
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    if (parsed.enabled === false) return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+function insideRoot (value, fallback) {
+  const rel = typeof value === 'string' && value.trim() ? value.trim() : fallback
+  return path.isAbsolute(rel) ? rel : path.join(APP_ROOT, rel)
+}
+
+function ensureDir (dir) {
+  try {
+    fs.mkdirSync(dir, { recursive: true })
+    return true
+  } catch {
+    return false
+  }
+}
+
+const portable = readPortableConfig()
+const portablePaths = portable
+  ? {
+      root: APP_ROOT,
+      config: PORTABLE_FILE,
+      workspace: insideRoot(portable.workspace, 'workspace'),
+      home: insideRoot(portable.home, path.join('data', 'dsh')),
+      userData: insideRoot(portable.userData, path.join('data', 'electron')),
+      temp: insideRoot(portable.temp, path.join('data', 'temp')),
+      agentsHome: insideRoot(portable.agentsHome, path.join('data', 'agents')),
+      apiKey: typeof portable.apiKey === 'string' ? portable.apiKey.trim() : '',
+      port: portable.port === undefined || portable.port === null ? '0' : String(portable.port)
+    }
+  : null
+
+// Electron resolves userData before the first window opens; redirecting it here
+// keeps shell settings, caches and Chromium state inside the portable folder.
+if (portablePaths) {
+  for (const dir of [portablePaths.workspace, portablePaths.home, portablePaths.userData, portablePaths.temp, portablePaths.agentsHome]) {
+    ensureDir(dir)
+  }
+  try {
+    app.setPath('userData', portablePaths.userData)
+    app.setPath('sessionData', portablePaths.userData)
+  } catch { /* keep the default location when the folder is unwritable */ }
+}
+
 // resources/runtime in a packaged build, ../runtime during development.
 const RUNTIME_DIR = PACKAGED
   ? path.join(process.resourcesPath, 'runtime')
@@ -239,12 +317,26 @@ function bootServer () {
       return
     }
 
-    const port = option('port') || process.env.DSH_DESKTOP_PORT || '0'
+    const port = option('port') || process.env.DSH_DESKTOP_PORT || (portablePaths ? portablePaths.port : '0')
     lastPort = port
     const env = { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' }
     delete env.ELECTRON_RUN_AS_NODE
-    const home = option('home') || process.env.DSH_HOME
+    // Precedence: explicit --home, then the portable configuration, then an
+    // inherited DSH_HOME. Portable mode must win over the environment so a
+    // machine that already exports DSH_HOME cannot pull the data back out of
+    // the removable folder.
+    const home = option('home') || (portablePaths ? portablePaths.home : process.env.DSH_HOME)
     if (home) env.DSH_HOME = home
+    if (portablePaths) {
+      // Every location the host could write to is redirected into the folder.
+      env.TMP = portablePaths.temp
+      env.TEMP = portablePaths.temp
+      env.DSH_AGENTS_HOME = portablePaths.agentsHome
+      if (portablePaths.apiKey) env.DEEPSEEK_API_KEY = portablePaths.apiKey
+      for (const dir of [portablePaths.workspace, portablePaths.home, portablePaths.temp, portablePaths.agentsHome]) {
+        ensureDir(dir)
+      }
+    }
 
     // Launcher flags must precede the app's own flags: the first token the
     // launcher does not recognize starts the inner argument list.
@@ -256,12 +348,14 @@ function bootServer () {
     log('booting host: "' + NODE_EXE + '" ' + args.map(a => (a.includes(' ') ? '"' + a + '"' : a)).join(' '))
     log('runtime dir: ' + RUNTIME_DIR)
     log('DSH_HOME: ' + (env.DSH_HOME || '(default)'))
+    log('working dir: ' + (portablePaths ? portablePaths.workspace : RUNTIME_DIR))
+    if (portablePaths) log('portable root: ' + portablePaths.root + (portablePaths.apiKey ? ' (api key from portable.json)' : ''))
     if (patch) log('prompt patch: ' + patch)
 
     let child
     try {
       child = spawn(NODE_EXE, args, {
-        cwd: RUNTIME_DIR,
+        cwd: portablePaths ? portablePaths.workspace : RUNTIME_DIR,
         env,
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe']
@@ -357,25 +451,6 @@ function backgroundDataUrl () {
   }
   backgroundCache = { key, dataUrl }
   return dataUrl
-}
-
-function backgroundLayerCss () {
-  const dataUrl = backgroundDataUrl()
-  if (!dataUrl) return null
-  const opacity = Math.min(1, Math.max(0, Number(settings.backgroundOpacity)))
-  const blur = Math.max(0, Number(settings.backgroundBlur) || 0)
-  return [
-    'html, body { background: transparent !important; }',
-    '#root { background: transparent !important; position: relative; z-index: 1; }',
-    ':root { --dsw-alias-bg-base: transparent !important; }',
-    '#' + BG_LAYER_ID + ' {',
-    '  position: fixed; inset: 0; z-index: 0; pointer-events: none;',
-    '  background-image: url("' + dataUrl + '");',
-    '  background-size: cover; background-position: center center; background-repeat: no-repeat;',
-    '  opacity: ' + opacity + ';',
-    blur > 0 ? '  filter: blur(' + blur + 'px); transform: scale(1.06);' : '',
-    '}'
-  ].join('\n')
 }
 
 function clamp01 (value, fallback) {

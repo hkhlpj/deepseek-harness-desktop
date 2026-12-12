@@ -1,0 +1,10 @@
+{
+  "enabled": true,
+  "apiKey": "",
+  "port": 0,
+  "workspace": "workspace",
+  "home": "data/dsh",
+  "userData": "data/electron",
+  "temp": "data/temp",
+  "agentsHome": "data/agents"
+}
